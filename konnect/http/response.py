@@ -10,31 +10,32 @@ exported from `konnect.http`.
 
 from __future__ import annotations
 
+import warnings
 from asyncio import IncompleteReadError
 from asyncio import LimitOverrunError
 from http import HTTPStatus
 from itertools import chain
 from typing import TYPE_CHECKING
-from typing import Generic
 from typing import NamedTuple
-from typing import TypeVar
 from urllib.parse import urljoin
 
 from anyio import EndOfStream
+from konnect.curl import _docs
 
 if TYPE_CHECKING:
 	from collections.abc import AsyncIterator
 	from collections.abc import Awaitable
 	from collections.abc import Callable
 	from collections.abc import Iterator
+	from typing import Final
 	from typing import ParamSpec
 	from typing import Self
 
-	from .request import CurlHandle
+	import anyio.abc
+
+	from .request import Request
 
 	P = ParamSpec("P")
-
-ResponseT_co = TypeVar("ResponseT_co", bound="Response", covariant=True)
 
 REDIRECT_CODES = [
 	HTTPStatus.MOVED_PERMANENTLY,
@@ -74,7 +75,7 @@ class ContentType(NamedTuple):
 	boundary: str | None
 
 
-class ReadStream(Generic[ResponseT_co]):
+class ReadStream:
 	"""
 	A readable stream for response bodies
 
@@ -83,54 +84,42 @@ class ReadStream(Generic[ResponseT_co]):
 	require either of those interfaces, regardless of the actual async runtime used.
 	"""
 
-	def __init__(self, handle: CurlHandle[ResponseT_co]) -> None:
-		self.request = handle.request
-		self._handle: CurlHandle[ResponseT_co] | None = handle
+	def __init__(self, stream: anyio.abc.ByteReceiveStream) -> None:
+		self._stream = stream
 		self._buffer = b""
+		self._closed = False
 
-	async def __aiter__(self) -> AsyncIterator[bytes]:
-		try:
-			while (chunk := await self.receive()):
-				yield chunk
-		except EndOfStream:
-			return
+	def __aiter__(self) -> AsyncIterator[bytes]:
+		return self._stream.__aiter__()
 
-	async def aclose(self) -> None:
+	def aclose(self) -> Awaitable[None]:
 		"""
 		Close the stream
 
 		Implements `anyio.abc.AsyncResource.aclose()`
 		"""
-		self._handle = None
+		self._closed = True
+		return self._stream.aclose()
 
 	@_check_non_empty
-	async def _receive(self) -> bytes:
-		# Wait until a chunk is available, and return it. Raise EndOfStream if indicated
-		# with an empty byte chunk.
-		if self._buffer:
-			data, self._buffer = self._buffer, b""
-			return data
-		if self._handle is None:
-			raise EndOfStream
-		if (data := await self._handle.get_data()) == b"":
-			self._handle = None
-			raise EndOfStream
-		return data
-
 	async def receive(self, max_bytes: int = 65536, /) -> bytes:
 		"""
 		Read and return up to `max_bytes` bytes from the stream
 
 		Implements `anyio.abc.ByteReceiveStream.receive()`
 		"""
-		if max_bytes == 0:
-			return b""
-		data = await self._receive()
-		if max_bytes > 0:
-			data, self._buffer = data[:max_bytes], data[max_bytes:]
-		return data
+		if self._buffer:
+			data, self._buffer = self._buffer, b""
+			return data
+		try:
+			return await self._stream.receive(max_bytes)
+		except EndOfStream:
+			self._closed = True
+			raise
 
-	async def readuntil(self, separator: bytes = b"\n") -> bytes:
+	@warnings.deprecated( "Use konnect.curl.compat.AsyncioStreamReader with the return from Response.stream")
+	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.compat.AsyncioStreamReader` to use readuntil()", version="0.5.0",)
+	def readuntil(self, separator: bytes = b"\n") -> Awaitable[bytes]:
 		"""
 		Read and return up-to and including the first instance of `separator` in the stream
 
@@ -140,12 +129,15 @@ class ReadStream(Generic[ResponseT_co]):
 
 		Implements `asyncio.StreamReader.readuntil()`
 		"""
+		return self._readuntil(separator)
+
+	async def _readuntil(self, separator: bytes = b"\n") -> bytes:
 		chunks = list[bytes]()
 		length = 0
 		split = -1
 		while split < 0:
 			try:
-				data = await self._receive()
+				data = await self.receive()
 			except EndOfStream:
 				raise IncompleteReadError(b"".join(chunks), None)
 			if (split := data.find(separator)) >= 0:
@@ -156,6 +148,8 @@ class ReadStream(Generic[ResponseT_co]):
 			length += len(data)
 		return b"".join(chunks)
 
+	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
+	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use read()", version="0.5.0",)
 	async def read(self, max_size: int = -1, /) -> bytes:
 		"""
 		Read and return up to `max_size` bytes from the stream
@@ -174,14 +168,11 @@ class ReadStream(Generic[ResponseT_co]):
 			except EndOfStream:
 				return b""
 		# Collect ALL THE DATA and return it
-		chunks = list[bytes]()
-		try:
-			while (chunk := await self.receive()):
-				chunks.append(chunk)
-		except EndOfStream:
-			return b"".join(chunks)
-		raise AssertionError("EndOfStream not raised by Stream.receive()")
+		self._closed = True
+		return b"".join([chunk async for chunk in self._stream])
 
+	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
+	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readline()", version="0.5.0",)
 	async def readline(self) -> bytes:
 		r"""
 		Read and return one '\n' terminated line from the stream
@@ -196,13 +187,15 @@ class ReadStream(Generic[ResponseT_co]):
 		Implements `asyncio.StreamReader.readline()`
 		"""
 		try:
-			return await self.readuntil(b"\n")
+			return await self._readuntil(b"\n")
 		except IncompleteReadError as exc:
 			return exc.partial
 		except LimitOverrunError as exc:
 			self._buffer = b""
 			raise ValueError(exc.args[0])
 
+	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
+	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readexactly()", version="0.5.0",)
 	async def readexactly(self, size: int, /) -> bytes:
 		"""
 		Read and return exactly `size` bytes from the stream
@@ -219,11 +212,13 @@ class ReadStream(Generic[ResponseT_co]):
 			IncompleteReadError(b"".join(chunks), size)
 		return b"".join(chunks)
 
+	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
+	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use at_eof()", version="0.5.0",)
 	def at_eof(self) -> bool:
 		"""
 		Return `True` if the buffer is empty and an end-of-file has been indicated
 		"""
-		return not self._buffer and self._handle is None
+		return self._closed and not self._buffer
 
 
 class Response:
@@ -231,7 +226,7 @@ class Response:
 	A class for response details, and header and body accessors
 	"""
 
-	def __init__(self, response: str, stream: ReadStream[Self]) -> None:
+	def __init__(self, response: str, request: Request[Self], stream: ReadStream) -> None:
 		match response.split(maxsplit=2):
 			case [version, response, status]:
 				self.version = version
@@ -243,9 +238,8 @@ class Response:
 				self.status = self.code.phrase
 			case _:
 				raise ValueError
-		assert stream.request is not None
-		self.request = stream.request
-		self.stream = stream
+		self.request: Final = request
+		self.stream: Final = stream
 		self.headers = list[tuple[str, bytes]]()
 		self.trailers = list[tuple[str, bytes]]()
 		self.previous: Response | None = None

@@ -12,8 +12,6 @@ require users to interact directly with the classes supplied in this module.
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from enum import Enum
 from enum import Flag
 from enum import auto
@@ -22,6 +20,7 @@ from ipaddress import IPv4Address
 from ipaddress import IPv6Address
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Final
 from typing import Generic
 from typing import Literal
 from typing import Protocol
@@ -46,11 +45,10 @@ from .response import ReadStream
 from .response import Response
 
 if TYPE_CHECKING:
-	from collections.abc import Awaitable
-	from collections.abc import Callable
 	from collections.abc import Iterator
 	from collections.abc import Mapping
 
+	import anyio.abc
 	from konnect.curl.abc import ConfigHandle
 	from konnect.curl.abc import GetInfoHandle
 
@@ -60,6 +58,7 @@ ServiceIdentifier: TypeAlias = tuple[Literal["http", "https"], str]
 TransportInfo: TypeAlias = tuple[IPv4Address | IPv6Address | str, int] | Path
 
 ResponseT = TypeVar("ResponseT", bound=Response)
+ResponseT_co = TypeVar("ResponseT_co", bound=Response, covariant=True)
 
 
 __all__ = [
@@ -102,9 +101,7 @@ class Transport(Flag):
 class Phase(Enum):
 
 	INITIAL = auto()
-	WRITE_HEADERS = auto()
-	WRITE_BODY_AWAIT = auto()
-	WRITE_BODY = auto()
+	SEND_REQ = auto()
 	READ_HEADERS = auto()
 	READ_BODY_AWAIT = auto()
 	READ_BODY = auto()
@@ -140,7 +137,7 @@ class Hook(Protocol[ResponseT]):
 		...
 
 
-class Request(Generic[ResponseT]):
+class Request(Generic[ResponseT_co]):
 	"""
 	An HTTP request
 	"""
@@ -149,16 +146,16 @@ class Request(Generic[ResponseT]):
 
 	def __init__(
 		self,
-		session: Session[ResponseT],
+		session: Session[Response],
 		method: Method,
 		url: str,
 		*,
-		response_class: type[ResponseT] = Response,
+		response_class: type[ResponseT_co] = Response,
 	) -> None:
 		self._session = session
 		self._method = method
 		self._url = url
-		self.response_class = response_class
+		self.response_class: Final = response_class
 		self.certificate: (
 			tuple[CertificateSource, PrivateKeySource]
 			| tuple[CommonEncodedSource]
@@ -173,7 +170,7 @@ class Request(Generic[ResponseT]):
 		return f"<Request {self.method.name} {self.url}>"
 
 	@property
-	def session(self) -> Session[ResponseT]:
+	def session(self) -> Session[Response]:
 		"""
 		The session to use with this request
 		"""
@@ -234,8 +231,7 @@ class Request(Generic[ResponseT]):
 		"""
 		self.auth_hook = handler
 
-	@asynccontextmanager
-	async def body(self) -> AsyncGenerator[BodySendStream]:
+	def body(self) -> anyio.abc.ByteSendStream:
 		"""
 		Return an async context manager that provides a writable object on entry
 
@@ -245,13 +241,15 @@ class Request(Generic[ResponseT]):
 		...         await stream.send(b"...")
 		...     return await req.get_response()
 		"""
+		if not self._method.is_upload():
+			msg = f"requests of type {self._method} do not support sending body data"
+			raise ValueError(msg)
 		if self._handle is None:
 			msg = f"{type(self)}.body() cannot be called after {type(self)}.get_response()"
 			raise RuntimeError(msg)
-		yield (stream := await self._handle.get_writer())
-		await stream.aclose()
+		return self._session.multi.get_send_stream(self._handle)
 
-	async def get_response(self, *, follow_redirects: bool = False) -> ResponseT:
+	async def get_response(self, *, follow_redirects: bool = False) -> ResponseT_co:
 		"""
 		Progress the request far enough to create a `Response` object and return it
 		"""
@@ -283,50 +281,18 @@ class Request(Generic[ResponseT]):
 		return response
 
 
-class BodySendStream:
-	"""
-	Provides an interface for writing to request bodies
-
-	Once a body has been completely written it must be finalised either by calling `aclose()`
-	or by exiting the context created by using instances of this class as (async) context
-	managers.
-	"""
-
-	def __init__(self, writefn: Callable[[bytes], Awaitable[None]]) -> None:
-		self._write = writefn
-
-	async def aclose(self) -> None:
-		"""
-		Finalise the body once complete
-		"""
-		await self._write(b"")
-
-	async def send(self, data: bytes, /) -> None:
-		"""
-		Write body data to an upload request
-		"""
-		# Unlike CurlHandle.write, passing an empty string is a no-op
-		if not data:
-			return
-		await self._write(data)
-
-
-class CurlHandle(Generic[ResponseT]):
+class CurlHandle(Generic[ResponseT_co]):
 	"""
 	Implementation of the `konnect.curl.Request` interface, callbacks and internal API
 
 	It is not intended to be used directly by users.
 	"""
 
-	def __init__(self, request: Request[ResponseT]) -> None:
-		self.request = request
-		self._handle: ConfigHandle|None = None
-		self._stream: BodySendStream|None = None
-		self._response: ResponseT | None = None
+	def __init__(self, request: Request[ResponseT_co]) -> None:
+		self.request: Final = request
+		self._stream = request.session.multi.get_receive_stream(self)
+		self._response: ResponseT_co | None = None
 		self._phase = Phase.INITIAL
-		self._upcomplete = False
-		self._sentall = False
-		self._data = b""
 
 	def configure_handle(self, handle: ConfigHandle) -> None:  # noqa: C901
 		"""
@@ -334,14 +300,12 @@ class CurlHandle(Generic[ResponseT]):
 
 		This is part of the `konnect.curl.Request` interface.
 		"""
-		self._handle = handle
-
 		url = self.request.url
 		session = self.request.session
 
 		handle.setopt(URL, url)
 
-		match self.request.method:
+		match (method := self.request.method):
 			case Method.GET:
 				pass
 			case Method.HEAD:
@@ -349,18 +313,12 @@ class CurlHandle(Generic[ResponseT]):
 			case Method.PUT:
 				handle.setopt(UPLOAD, True)
 				handle.setopt(INFILESIZE, -1)
-				handle.setopt(READFUNCTION, self._process_input)
-				self._stream = BodySendStream(self.write)
 			case Method.POST:
 				handle.setopt(POST, True)
-				handle.setopt(READFUNCTION, self._process_input)
-				self._stream = BodySendStream(self.write)
 			case Method.PATCH:
 				handle.setopt(CUSTOMREQUEST, "PATCH")
 				handle.setopt(UPLOAD, True)
 				handle.setopt(INFILESIZE, -1)
-				handle.setopt(READFUNCTION, self._process_input)
-				self._stream = BodySendStream(self.write)
 			case Method.DELETE:
 				handle.setopt(CUSTOMREQUEST, "DELETE")
 
@@ -387,7 +345,16 @@ class CurlHandle(Generic[ResponseT]):
 		handle.setopt(PROTOCOLS, PROTO_HTTP | PROTO_HTTPS)
 		handle.setopt(REDIR_PROTOCOLS, PROTO_HTTP | PROTO_HTTPS)
 		handle.setopt(HEADERFUNCTION, self._process_header)
-		handle.setopt(WRITEFUNCTION, self._process_body)
+
+		if method.is_upload():
+			def default_read(_: int) -> bytes:
+				msg = (
+					f"uploading an empty body with a {method} request, "
+					f"did you mean to use Request.body() to get a BodySendStream?"
+				)
+				warn(msg, stacklevel=8)
+				return b""
+			handle.setopt(READFUNCTION, default_read)
 
 		match self.request.certificate:
 			case None:
@@ -413,21 +380,13 @@ class CurlHandle(Generic[ResponseT]):
 		This is part of the `konnect.curl.Request` interface.
 		"""
 		match self._phase:
-			case Phase.WRITE_BODY_AWAIT:
-				# After first call to input callback, always respond
-				return True
-			case Phase.WRITE_BODY:
-				# While writing request body data, interrupt once buffer depleted
-				return self._sentall
 			case Phase.READ_BODY_AWAIT:
 				assert self._response is not None
 				return self._response.code >= 200
-			case Phase.READ_BODY:
-				return self._data != b""
 			case _:
 				return False
 
-	def get_update(self) -> BodySendStream | ResponseT | bytes | None:
+	def get_update(self) -> ResponseT_co:
 		"""
 		Return a waiting response or raise `LookupError` if there is none
 
@@ -435,96 +394,31 @@ class CurlHandle(Generic[ResponseT]):
 
 		This is part of the `konnect.curl.Request` interface.
 		"""
-		if self._phase == Phase.WRITE_BODY_AWAIT:
-			# First input callback call, subsequent calls can return request body data;
-			# self._stream better be set, 'cos a BodySendStream is needed.
-			assert self._stream is not None, "input stream missing when input callback called"
-			return self._stream
-		if self._phase == Phase.WRITE_BODY:
-			# No response in particular is needed after the buffer is drained, just an
-			# interrupt.
-			assert self._sentall
-			return None
-		if self._phase == Phase.READ_BODY_AWAIT:
-			assert self._response is not None
-			if self._response.code < 200:
-				raise LookupError
-			return self._response
-		if self._phase != Phase.READ_BODY or not self._data:
+		if self._phase != Phase.READ_BODY_AWAIT:
 			raise LookupError
-		data, self._data = self._data, b""
-		return data
+		assert self._response is not None
+		if self._response.code < 200:
+			raise LookupError
+		return self._response
 
-	def completed(self, handle: GetInfoHandle) -> bytes:
+	def completed(self, handle: GetInfoHandle) -> None:
 		"""
-		Complete the transfer by returning the final stream bytes
+		Complete the transfer
 
 		This is part of the `konnect.curl.Request` interface.
 		"""
-		if self._phase == Phase.READ_TRAILERS:
-			assert self._data == b""
-			return b""
-		assert self._phase == Phase.READ_BODY, (self._phase, self._response)
-		data, self._data = self._data, b""
-		return data
-
-	async def write(self, data: bytes, /) -> None:
-		"""
-		Write data to an upload request
-
-		Signal an EOF by writing b""
-		"""
-		if self._phase != Phase.WRITE_BODY:
-			assert self._response is not None, (
-				"CurlHandle.write() called during wrong phase without an early response sent"
-			)
-			return
-		if data == b"":
-			self._upcomplete = True
-			if self._handle:
-				await self._update_send_state()
-				self._phase = Phase.READ_HEADERS
-			return
-		self._data += data
-		if self._handle:
-			while self._data and self._phase == Phase.WRITE_BODY:
-				await self._update_send_state()
-
-	async def _update_send_state(self) -> None:
-		assert self._phase == Phase.WRITE_BODY, (self._phase, self._response)
-		assert self._handle is not None
-		self._sentall = False
-		self._handle.pause(PAUSE_CONT)
-		await self.request.session.multi.process(self)
-
-	def _process_input(self, size: int) -> bytes|int:
-		assert self._phase in (Phase.WRITE_HEADERS, Phase.WRITE_BODY_AWAIT, Phase.WRITE_BODY), (
-			self._phase, self._response
-		)
-		if self._phase in (Phase.WRITE_HEADERS, Phase.WRITE_BODY_AWAIT):
-			if not self._data:
-				self._phase = Phase.WRITE_BODY_AWAIT
-				return READFUNC_PAUSE
-			self._phase = Phase.WRITE_BODY
-		assert self._phase == Phase.WRITE_BODY, (self._phase, self._response)
-		if not self._data:
-			self._sentall = True
-			return b"" if self._upcomplete else READFUNC_PAUSE
-		data, self._data = self._data[:size], self._data[size:]
-		return data
+		return
 
 	def _process_header(self, data: bytes) -> None:
 		if data.startswith(b"HTTP/"):
 			self._phase = Phase.READ_HEADERS
-			stream = ReadStream(self)
-			self._response = self.request.response_class(data.decode("ascii"), stream)
+			self._response = self.request.response_class(data.decode("ascii"), self.request, ReadStream(self._stream))
 			return
 		assert self._response is not None
 		if data == b"\r\n":
 			assert self._phase == Phase.READ_HEADERS, (self._phase, self._response)
 			if self._response.code == 100:
 				self._response = None
-				self._phase = Phase.WRITE_BODY_AWAIT
 			else:
 				self._phase = Phase.READ_BODY_AWAIT
 			return
@@ -552,31 +446,17 @@ class CurlHandle(Generic[ResponseT]):
 		else:
 			raise ValueError(f"Non-compliant multi-line field: {lname}")
 
-	def _process_body(self, data: bytes) -> None:
-		self._data += data
-
-	async def _start_request(self) -> BodySendStream | ResponseT:
-		# Progress the request to the first checkpoint phase: WRITE_BODY_AWAIT
+	async def _start_request(self) -> ResponseT_co | None:
+		# Progress the request to the first checkpoint phase
 		assert self._phase == Phase.INITIAL, self._phase
 		for hook in self.get_hooks():
 			await hook.prepare_request(self.request)
-		self._phase = Phase.WRITE_HEADERS
+		self._phase = Phase.SEND_REQ
 		phase_response = await self.request.session.multi.process(self)
-		assert isinstance(phase_response, BodySendStream | Response), phase_response
+		assert phase_response is None or isinstance(phase_response, Response), phase_response
 		return phase_response
 
-	async def get_writer(self) -> BodySendStream:
-		if self._phase != Phase.INITIAL:
-			msg = f"only an unstarted request can return a body data stream"
-			raise RuntimeError(msg)
-		stream = await self._start_request()
-		if not isinstance(stream, BodySendStream):
-			msg = f"requests of type {self.request.method} do not support sending body data"
-			raise ValueError(msg)
-		self._phase = Phase.WRITE_BODY
-		return stream
-
-	async def get_response(self) -> ResponseT:
+	async def get_response(self) -> ResponseT_co:
 		"""
 		Progress the request far enough to create a `Response` object and return it
 		"""
@@ -586,14 +466,6 @@ class CurlHandle(Generic[ResponseT]):
 				resp = await self.request.session.multi.process(self)
 			else:
 				resp = await self._start_request()
-			if isinstance(resp, BodySendStream):
-				msg = (
-					f"uploading an empty body with a {self.request.method} request, "
-					f"did you mean to use Request.body() to get a BodySendStream?"
-				)
-				warn(msg, stacklevel=3)
-				await resp.aclose()
-				resp = await self.request.session.multi.process(self)
 			assert isinstance(resp, Response), (self._phase, resp)
 			assert self._response is not None
 		self._phase = Phase.READ_BODY
@@ -601,16 +473,6 @@ class CurlHandle(Generic[ResponseT]):
 		for hook in self.get_hooks():
 			response = await hook.process_response(self.request, response)
 		return response
-
-	async def get_data(self) -> bytes:
-		"""
-		Return chunks of received data from the body of the response to the request
-		"""
-		if self._phase != Phase.READ_BODY:
-			raise RuntimeError("get_data() can only be called after get_response()")
-		data = await self.request.session.multi.process(self)
-		assert isinstance(data, bytes), repr(data)
-		return data
 
 	def get_cookies(self) -> bytes:
 		"""
