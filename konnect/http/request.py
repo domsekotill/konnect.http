@@ -108,12 +108,12 @@ class Phase(Enum):
 	READ_TRAILERS = auto()
 
 
-class Hook(Protocol[ResponseT]):
+class Hook(Protocol):
 	"""
 	Abstract definition of request and response hooks
 	"""
 
-	async def prepare_request(self, request: Request[ResponseT], /) -> None:
+	async def prepare_request(self, request: Request[Response], /) -> None:
 		"""
 		Process a request instance before the request is enacted
 
@@ -225,7 +225,7 @@ class Request(Generic[ResponseT_co]):
 		)
 		self._headers.append(header)
 
-	def set_auth_handler(self, handler: Hook[ResponseT]) -> None:
+	def set_auth_handler(self, handler: Hook) -> None:
 		"""
 		Add an authentication handler to a request
 		"""
@@ -484,7 +484,7 @@ class CurlHandle(Generic[ResponseT_co]):
 			if check_cookie(cookie, self.request.url)
 		)
 
-	def get_hooks(self) -> Iterator[Hook[ResponseT]]:
+	def get_hooks(self) -> Iterator[Hook]:
 		if hook := self.request.auth_hook:
 			yield hook
 		yield from self.request.session.hooks
@@ -514,9 +514,9 @@ def get_transport(
 
 
 def get_authenticator(
-	authenticators: Mapping[ServiceIdentifier, Hook[ResponseT]],
+	authenticators: Mapping[ServiceIdentifier, Hook],
 	url: str,
-) -> Hook[ResponseT] | None:
+) -> Hook | None:
 	"""
 	For a given http:// or https:// URL, return any authentication `Hook` associated with it
 	"""

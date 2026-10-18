@@ -8,7 +8,7 @@ Each handler implements `konnect.http.request.Hook`.
 
 from codecs import encode
 from http import HTTPStatus
-from typing import Generic
+from typing import TypeVar
 
 from konnect.curl.certificates import CertificateSource
 from konnect.curl.certificates import CommonEncodedSource
@@ -18,9 +18,12 @@ from .exceptions import UnauthorizedError
 from .request import Request
 from .request import ResponseT
 from .request import encode_header
+from .response import Response
+
+ResponseT = TypeVar("ResponseT", bound=Response)
 
 
-class BasicAuth(Generic[ResponseT]):
+class BasicAuth:
 	"""
 	Provide user authentication credentials with requests
 
@@ -32,7 +35,7 @@ class BasicAuth(Generic[ResponseT]):
 		self.username = username
 		self.password = password
 
-	async def prepare_request(self, request: Request[ResponseT], /) -> None:
+	async def prepare_request(self, request: Request[Response], /) -> None:
 		"""
 		Insert a basic authentication header into a request
 		"""
@@ -49,7 +52,7 @@ class BasicAuth(Generic[ResponseT]):
 		return response
 
 
-class BearerTokenAuth(Generic[ResponseT]):
+class BearerTokenAuth:
 	"""
 	Provide a client authentication token with requests
 
@@ -60,7 +63,7 @@ class BearerTokenAuth(Generic[ResponseT]):
 	def __init__(self, token: bytes|str) -> None:
 		self.token = token.encode("ascii") if isinstance(token, str) else token
 
-	async def prepare_request(self, request: Request[ResponseT], /) -> None:
+	async def prepare_request(self, request: Request[Response], /) -> None:
 		"""
 		Insert a bearer token authentication header into a request
 		"""
@@ -76,7 +79,7 @@ class BearerTokenAuth(Generic[ResponseT]):
 		return response
 
 
-class ClientCertificateAuth(Generic[ResponseT]):
+class ClientCertificateAuth:
 	"""
 	Provide an X.509 certificate when negotiating TLS connections
 
@@ -90,7 +93,7 @@ class ClientCertificateAuth(Generic[ResponseT]):
 	) -> None:
 		self.certificate = certificate
 
-	async def prepare_request(self, request: Request[ResponseT], /) -> None:
+	async def prepare_request(self, request: Request[Response], /) -> None:
 		"""
 		Add a client certificate to a request
 		"""
