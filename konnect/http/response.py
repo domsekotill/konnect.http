@@ -13,6 +13,7 @@ from __future__ import annotations
 import warnings
 from asyncio import IncompleteReadError
 from asyncio import LimitOverrunError
+from codecs import decode
 from http import HTTPStatus
 from itertools import chain
 from typing import TYPE_CHECKING
@@ -25,6 +26,7 @@ from konnect.curl import _docs
 if TYPE_CHECKING:
 	from collections.abc import AsyncIterator
 	from collections.abc import Awaitable
+	from collections.abc import Buffer
 	from collections.abc import Callable
 	from collections.abc import Iterator
 	from typing import Final
@@ -54,6 +56,18 @@ def _check_non_empty(func: Callable[P, Awaitable[bytes]]) -> Callable[P, Awaitab
 		assert len(resp) > 0, f"empty bytes response from {func}"
 		return resp
 	return wrap
+
+
+def _parse_statusline(statusline: Buffer) -> tuple[str, HTTPStatus, str]:
+	match decode(statusline, "ascii").split(maxsplit=2):
+		case [version, code, phrase]:
+			return (version, HTTPStatus(int(code)), phrase.strip())
+		case [version, code]:
+			status = HTTPStatus(int(code))
+			return (version, status, status.phrase)
+		case badline:
+			msg = f"not a valid HTTP status line: {badline[:30]}"
+			raise ValueError(msg)
 
 
 def _parse_field(field: bytes) -> tuple[str, dict[str, str]]:
@@ -226,20 +240,18 @@ class Response:
 	A class for response details, and header and body accessors
 	"""
 
-	def __init__(self, response: str, request: Request[Self], stream: ReadStream) -> None:
-		match response.split(maxsplit=2):
-			case [version, response, status]:
-				self.version = version
-				self.code = HTTPStatus(int(response))
-				self.status = status.strip()
-			case [version, response]:
-				self.version = version
-				self.code = HTTPStatus(int(response))
-				self.status = self.code.phrase
-			case _:
-				raise ValueError
+	def __init__(self, statusline: Buffer, request: Request[Self], stream: anyio.abc.ByteReceiveStream) -> None:
+		version, code, status = _parse_statusline(statusline)
+
+		self.version: Final = version
+		self.code: Final = code
+		self.status: Final = status
 		self.request: Final = request
-		self.stream: Final = stream
+
+		# TODO(dom): complete deprecation of ReadStream in version 0.6.0
+		# https://code.kodo.org.uk/konnect/konnect.http/-/work_items/21
+		self.stream: Final = ReadStream(stream)
+
 		self.headers = list[tuple[str, bytes]]()
 		self.trailers = list[tuple[str, bytes]]()
 		self.previous: Response | None = None

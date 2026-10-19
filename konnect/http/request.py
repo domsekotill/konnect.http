@@ -41,7 +41,6 @@ from pycurl import *
 
 from .cookies import check_cookie
 from .exceptions import UnsupportedSchemeError
-from .response import ReadStream
 from .response import Response
 
 if TYPE_CHECKING:
@@ -412,7 +411,7 @@ class CurlHandle(Generic[ResponseT_co]):
 	def _process_header(self, data: bytes) -> None:
 		if data.startswith(b"HTTP/"):
 			self._phase = Phase.READ_HEADERS
-			self._response = self.request.response_class(data.decode("ascii"), self.request, ReadStream(self._stream))
+			self._response = self.request.response_class(data, self.request, self._stream)
 			return
 		assert self._response is not None
 		if data == b"\r\n":
