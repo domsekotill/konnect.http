@@ -42,6 +42,8 @@ include = ["konnect", "tests"]
 typeCheckingMode = "strict"
 reportMissingModuleSource = false
 reportWildcardImportFromLibrary = "warning"
+reportPrivateUsage = "warning"
+reportUnusedImport = "warning"
 
 
 [tool.coverage.run]

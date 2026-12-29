@@ -53,34 +53,34 @@ repos:
   - id: python-use-type-annotations
 
 - repo: https://github.com/asottile/pyupgrade
-  rev: v3.21.2
+  rev: v3.22.0
   hooks:
   - id: pyupgrade
 
 - repo: https://github.com/hakancelikdev/unimport
-  rev: 1.4.0
+  rev: 1.5.0
   hooks:
   - id: unimport
     args: [--remove]
     stages: [pre-commit, manual]
 
 - repo: https://github.com/pycqa/isort
-  rev: 9.0.0b1
+  rev: 10.0.0b4
   hooks:
   - id: isort
     types: [python]
     stages: [pre-commit, manual]
 
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.16.1
+  rev: v0.17.8
   hooks:
   - id: ruff-check
-    args: ["--fix"]
+    args: ["--fix", "--unsafe-fixes"]
   - id: ruff-format
     stages: [pre-commit, manual]
 
 - repo: https://github.com/RobertCraigie/pyright-python
-  rev: v1.1.411
+  rev: v1.1.414
   hooks:
   - id: pyright
     additional_dependencies: &deps
