@@ -21,12 +21,9 @@ from ipaddress import IPv6Address
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Final
-from typing import Generic
 from typing import Literal
 from typing import Protocol
 from typing import Self
-from typing import TypeAlias
-from typing import TypeVar
 from urllib.parse import urljoin
 from urllib.parse import urlparse
 from warnings import warn
@@ -53,11 +50,8 @@ if TYPE_CHECKING:
 
 	from .session import Session
 
-ServiceIdentifier: TypeAlias = tuple[Literal["http", "https"], str]
-TransportInfo: TypeAlias = tuple[IPv4Address | IPv6Address | str, int] | Path
-
-ResponseT = TypeVar("ResponseT", bound=Response)
-ResponseT_co = TypeVar("ResponseT_co", bound=Response, covariant=True)
+type ServiceIdentifier = tuple[Literal["http", "https"], str]
+type TransportInfo = tuple[IPv4Address | IPv6Address | str, int] | Path
 
 
 __all__ = [
@@ -123,7 +117,7 @@ class Hook(Protocol):
 		"""
 		...
 
-	async def process_response(
+	async def process_response[ResponseT: Response](
 		self, request: Request[ResponseT], response: ResponseT, /
 	) -> ResponseT:
 		"""
@@ -136,7 +130,7 @@ class Hook(Protocol):
 		...
 
 
-class Request(Generic[ResponseT_co]):
+class Request[ResponseT_co: Response]:
 	"""
 	An HTTP request
 	"""
@@ -280,7 +274,7 @@ class Request(Generic[ResponseT_co]):
 		return response
 
 
-class CurlHandle(Generic[ResponseT_co]):
+class CurlHandle[ResponseT_co: Response]:
 	"""
 	Implementation of the `konnect.curl.Request` interface, callbacks and internal API
 

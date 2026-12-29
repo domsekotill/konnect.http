@@ -3,7 +3,6 @@
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
-from typing import TypeAlias
 from unittest import TestCase
 
 from konnect.http.cookies.set_cookie_parser import TokenType
@@ -11,7 +10,7 @@ from konnect.http.cookies.set_cookie_parser import tokenise
 
 from ..checks import check_exc
 
-GoodVal: TypeAlias = tuple[
+type GoodVal = tuple[
 	bytes, dict[TokenType, str | bytes | bool | datetime | timedelta]
 ]
 

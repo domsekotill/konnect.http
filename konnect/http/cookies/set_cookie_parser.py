@@ -13,7 +13,6 @@ from enum import Enum
 from enum import auto
 from typing import TYPE_CHECKING
 from typing import Literal
-from typing import TypeAlias
 from urllib.parse import unquote as urldecode
 
 from .dates import dateparse
@@ -52,7 +51,7 @@ class TokenType(Enum):
 	HTTP_ONLY = auto()
 
 
-Token: TypeAlias = tuple[Literal[TokenType.NAME, TokenType.DOMAIN, TokenType.PATH], str] | tuple[Literal[TokenType.VALUE], bytes] | tuple[Literal[TokenType.EXPIRES], DateTime] | tuple[Literal[TokenType.MAX_AGE], TimeDelta] | tuple[Literal[TokenType.SECURE, TokenType.HTTP_ONLY], bool]
+type Token = tuple[Literal[TokenType.NAME, TokenType.DOMAIN, TokenType.PATH], str] | tuple[Literal[TokenType.VALUE], bytes] | tuple[Literal[TokenType.EXPIRES], DateTime] | tuple[Literal[TokenType.MAX_AGE], TimeDelta] | tuple[Literal[TokenType.SECURE, TokenType.HTTP_ONLY], bool]
 
 
 def tokenise(header: bytes) -> Iterator[Token]:  # noqa: C901

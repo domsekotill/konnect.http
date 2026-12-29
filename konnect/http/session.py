@@ -18,7 +18,7 @@ HTTP method), and awaiting a response from them.
 
 from copy import copy
 from pathlib import Path
-from typing import Generic
+from typing import Final
 from typing import Self
 from urllib.parse import urlparse
 
@@ -34,13 +34,12 @@ from .exceptions import UnsupportedSchemeError
 from .request import Hook
 from .request import Method
 from .request import Request
-from .request import ResponseT
 from .request import ServiceIdentifier
 from .request import TransportInfo
 from .response import Response
 
 
-class Session(Generic[ResponseT]):
+class Session[ResponseT: Response]:
 	"""
 	A shared request state class
 
@@ -67,7 +66,7 @@ class Session(Generic[ResponseT]):
 		response_class: type[ResponseT] = Response,
 	) -> None:
 		self.multi = multi or Multi()
-		self.response_class = response_class
+		self.response_class: Final = response_class
 		self.timeout: Quantity[Time] = 0 @ SECONDS
 		self.connect_timeout: Quantity[Time] = 300 @ SECONDS
 		self.transports = dict[ServiceIdentifier, TransportInfo]()

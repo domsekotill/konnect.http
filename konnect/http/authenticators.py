@@ -8,7 +8,6 @@ Each handler implements `konnect.http.request.Hook`.
 
 from codecs import encode
 from http import HTTPStatus
-from typing import TypeVar
 
 from konnect.curl.certificates import CertificateSource
 from konnect.curl.certificates import CommonEncodedSource
@@ -16,11 +15,8 @@ from konnect.curl.certificates import PrivateKeySource
 
 from .exceptions import UnauthorizedError
 from .request import Request
-from .request import ResponseT
 from .request import encode_header
 from .response import Response
-
-ResponseT = TypeVar("ResponseT", bound=Response)
 
 
 class BasicAuth:
@@ -43,7 +39,7 @@ class BasicAuth:
 		val = b"Basic " + encode(val, "base64").strip()
 		request.headers.append(encode_header(b"Authorization", val))
 
-	async def process_response(self, _: Request[ResponseT], response: ResponseT, /) -> ResponseT:
+	async def process_response[R: Response](self, _: Request[R], response: R, /) -> R:
 		"""
 		Process a response
 		"""
@@ -70,7 +66,7 @@ class BearerTokenAuth:
 		val = b"Bearer " + self.token
 		request.headers.append(encode_header(b"Authorization", val))
 
-	async def process_response(self, _: Request[ResponseT], response: ResponseT, /) -> ResponseT:
+	async def process_response[R: Response](self, _: Request[R], response: R, /) -> R:
 		"""
 		Process a response
 		"""
@@ -99,7 +95,7 @@ class ClientCertificateAuth:
 		"""
 		request.certificate = self.certificate
 
-	async def process_response(self, _: Request[ResponseT], response: ResponseT, /) -> ResponseT:
+	async def process_response[R: Response](self, _: Request[R], response: R, /) -> R:
 		"""
 		Process a response
 		"""

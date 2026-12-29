@@ -56,7 +56,6 @@ repos:
   rev: v3.21.2
   hooks:
   - id: pyupgrade
-    args: [--py311-plus]
 
 - repo: https://github.com/hakancelikdev/unimport
   rev: 1.4.0
@@ -76,7 +75,7 @@ repos:
   rev: v0.16.1
   hooks:
   - id: ruff-check
-    args: ["--fix", "--target-version=py311"]
+    args: ["--fix"]
   - id: ruff-format
     stages: [manual]
 

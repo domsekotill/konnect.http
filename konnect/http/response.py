@@ -30,14 +30,11 @@ if TYPE_CHECKING:
 	from collections.abc import Callable
 	from collections.abc import Iterator
 	from typing import Final
-	from typing import ParamSpec
 	from typing import Self
 
 	import anyio.abc
 
 	from .request import Request
-
-	P = ParamSpec("P")
 
 REDIRECT_CODES = [
 	HTTPStatus.MOVED_PERMANENTLY,
@@ -48,7 +45,7 @@ REDIRECT_CODES = [
 ]
 
 
-def _check_non_empty(func: Callable[P, Awaitable[bytes]]) -> Callable[P, Awaitable[bytes]]:
+def _check_non_empty[**P](func: Callable[P, Awaitable[bytes]]) -> Callable[P, Awaitable[bytes]]:
 	if not __debug__:
 		return func
 	async def wrap(*args: P.args, **kwargs: P.kwargs) -> bytes:
