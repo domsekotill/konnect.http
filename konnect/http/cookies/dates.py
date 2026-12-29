@@ -1,4 +1,4 @@
-# Copyright 2023, 2025  Dom Sekotill <dom.sekotill@kodo.org.uk>
+# Copyright 2023-2026  Dom Sekotill <dom.sekotill@kodo.org.uk>
 
 """
 Parsing of timestamps used for the "expires" attribute of "Set-Cookie:" headers
@@ -19,7 +19,7 @@ __all__ = ["dateparse"]
 MONTHS = [
 	"jan", "feb", "mar", "apr", "may", "jun",
 	"jul", "aug", "sep", "oct", "nov", "dec",
-]
+]  # fmt: skip
 
 DATETIME_RE = re.compile(
 	r"""(?ix)
@@ -56,9 +56,9 @@ def dateparse(date: str) -> DateTime:  # noqa: C901
 		match match.groupdict():
 			case {"hour": str(sh), "min": str(sm), "sec": str(ss)} if not found_time:
 				if not (
-					(0 <= (hour := int(sh)) < 24) and
-					(0 <= (minute := int(sm)) < 60) and
-					(0 <= (second := int(ss)) < 60)
+					(0 <= (hour := int(sh)) < 24)
+					and (0 <= (minute := int(sm)) < 60)
+					and (0 <= (second := int(ss)) < 60)
 				):
 					raise ValueError(f"Invalid time: {sh}:{sm}:{ss}")
 				found_time = True

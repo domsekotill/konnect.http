@@ -61,8 +61,9 @@ class Session[ResponseT: Response]:
 	# https://code.kodo.org.uk/konnect/konnect.http/-/issues/12
 
 	def __init__(
-		self, *,
-		multi: Multi|None = None,
+		self,
+		*,
+		multi: Multi | None = None,
 		response_class: type[ResponseT] = Response,
 	) -> None:
 		self.multi = multi or Multi()
@@ -73,7 +74,7 @@ class Session[ResponseT: Response]:
 		self.auth = dict[ServiceIdentifier, Hook]()
 		self.hooks = list[Hook]()
 		self.cookies = set[Cookie]()
-		self.user_agent: str|None = None
+		self.user_agent: str | None = None
 		self.ca_certificates: CertificateSource | Path | None = discover_ca_certs()
 
 	async def __aenter__(self) -> Self:
@@ -192,5 +193,7 @@ class Session[ResponseT: Response]:
 		parts = urlparse(url)
 		if parts.hostname is None:
 			raise ValueError(f"a hostname is required in URL: {url}")
-		cookie = Cookie(name, value, None, parts.hostname, parts.path, secure=(parts.scheme == "https"))
+		cookie = Cookie(
+			name, value, None, parts.hostname, parts.path, secure=(parts.scheme == "https")
+		)
 		self.cookies.add(cookie)

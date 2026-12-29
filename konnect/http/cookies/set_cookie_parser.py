@@ -40,7 +40,6 @@ HEADER_RE = re.compile(
 
 
 class TokenType(Enum):
-
 	NAME = auto()
 	VALUE = auto()
 	DOMAIN = auto()
@@ -51,7 +50,13 @@ class TokenType(Enum):
 	HTTP_ONLY = auto()
 
 
-type Token = tuple[Literal[TokenType.NAME, TokenType.DOMAIN, TokenType.PATH], str] | tuple[Literal[TokenType.VALUE], bytes] | tuple[Literal[TokenType.EXPIRES], DateTime] | tuple[Literal[TokenType.MAX_AGE], TimeDelta] | tuple[Literal[TokenType.SECURE, TokenType.HTTP_ONLY], bool]
+type Token = (
+	tuple[Literal[TokenType.NAME, TokenType.DOMAIN, TokenType.PATH], str]
+	| tuple[Literal[TokenType.VALUE], bytes]
+	| tuple[Literal[TokenType.EXPIRES], DateTime]
+	| tuple[Literal[TokenType.MAX_AGE], TimeDelta]
+	| tuple[Literal[TokenType.SECURE, TokenType.HTTP_ONLY], bool]
+)
 
 
 def tokenise(header: bytes) -> Iterator[Token]:  # noqa: C901
@@ -121,8 +126,7 @@ def tokenise(header: bytes) -> Iterator[Token]:  # noqa: C901
 				raise ValueError(f"Cookie attribute {name.decode()!r} requires a value")
 			case _:  # pragma: no-cover
 				raise RuntimeError(
-					f"Unhandled attribute or missing value"
-					f" ({match.group(0)!r} -> {match.groupdict()})",
+					f"Unhandled attribute or missing value ({match.group(0)!r} -> {match.groupdict()})",
 				)
 
 	if not secure:

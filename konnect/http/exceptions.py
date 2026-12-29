@@ -1,4 +1,4 @@
-# Copyright 2023-2024  Dom Sekotill <dom.sekotill@kodo.org.uk>
+# Copyright 2023-2026  Dom Sekotill <dom.sekotill@kodo.org.uk>
 
 """
 Publicly exposed exception classes used in the package
@@ -11,7 +11,7 @@ class UnsupportedSchemeError(ValueError):
 	"""
 
 
-class CertificatesNotFoundError(ExceptionGroup[FileNotFoundError|PermissionError]):
+class CertificatesNotFoundError(ExceptionGroup[FileNotFoundError | PermissionError]):
 	"""
 	Indicates that no certificate paths could be found, and which paths were checked
 	"""

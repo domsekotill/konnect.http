@@ -1,4 +1,4 @@
-# Copyright 2023-2025  Dom Sekotill <dom.sekotill@kodo.org.uk>
+# Copyright 2023-2026  Dom Sekotill <dom.sekotill@kodo.org.uk>
 
 """
 Module containing the core Cookie class and checking functions
@@ -24,18 +24,23 @@ class Cookie:
 
 	def __init__(
 		self,
-		name: str, value: bytes,
-		expires: DateTime|TimeDelta|None,
-		domain: str, path: str, *,
-		secure: bool = False, httponly: bool = False, exactdomain: bool = True,
+		name: str,
+		value: bytes,
+		expires: DateTime | TimeDelta | None,
+		domain: str,
+		path: str,
+		*,
+		secure: bool = False,
+		httponly: bool = False,
+		exactdomain: bool = True,
 	) -> None:
 		self.name = name
 		self.value = value
 		self.expires = (
-			None if expires is None else
-			expires if isinstance(expires, DateTime) else
-			(DateTime.now(UTC) + expires)
-		)
+			None if expires is None
+			else expires if isinstance(expires, DateTime)
+			else (DateTime.now(UTC) + expires)
+		)  # fmt: skip
 		self.domain = domain
 		self.path = path
 		self.secure = secure
@@ -119,7 +124,7 @@ def check_cookie(cookie: Cookie, url: str) -> bool:
 	return True
 
 
-def normalencode_host(host: str) -> bytes|IPv4Address|IPv6Address:
+def normalencode_host(host: str) -> bytes | IPv4Address | IPv6Address:
 	"""
 	Turn a host name or address string into a normalised host name or IP address object
 

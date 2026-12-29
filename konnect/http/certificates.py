@@ -1,4 +1,4 @@
-# Copyright 2024  Dom Sekotill <dom.sekotill@kodo.org.uk>
+# Copyright 2024-2026  Dom Sekotill <dom.sekotill@kodo.org.uk>
 
 """
 Helper functions for certificate discovery
@@ -29,7 +29,7 @@ def _check_readable(path: Path) -> None:
 		next(path.iterdir())
 
 
-def discover_ca_certs() -> Path|None:
+def discover_ca_certs() -> Path | None:
 	"""
 	Return the first readable path from the known locations for CA certificates
 

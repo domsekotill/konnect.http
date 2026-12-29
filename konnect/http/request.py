@@ -92,7 +92,6 @@ class Transport(Flag):
 
 
 class Phase(Enum):
-
 	INITIAL = auto()
 	SEND_REQ = auto()
 	READ_HEADERS = auto()
@@ -298,7 +297,7 @@ class CurlHandle[ResponseT_co: Response]:
 
 		handle.setopt(URL, url)
 
-		match (method := self.request.method):
+		match method := self.request.method:
 			case Method.GET:
 				pass
 			case Method.HEAD:
@@ -340,6 +339,7 @@ class CurlHandle[ResponseT_co: Response]:
 		handle.setopt(HEADERFUNCTION, self._process_header)
 
 		if method.is_upload():
+
 			def default_read(_: int) -> bytes:
 				msg = (
 					f"uploading an empty body with a {method} request, "
@@ -347,6 +347,7 @@ class CurlHandle[ResponseT_co: Response]:
 				)
 				warn(msg, stacklevel=8)
 				return b""
+
 			handle.setopt(READFUNCTION, default_read)
 
 		match self.request.certificate:
@@ -524,7 +525,7 @@ def get_authenticator(
 		return None
 
 
-def encode_header(name: str|bytes, value: bytes) -> bytes:
+def encode_header(name: str | bytes, value: bytes) -> bytes:
 	"""
 	Encode a header string without a line terminator
 	"""

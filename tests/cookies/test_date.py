@@ -1,4 +1,4 @@
-# Copyright 2023, 2025  Dom Sekotill <dom.sekotill@kodo.org.uk>
+# Copyright 2023-2026  Dom Sekotill <dom.sekotill@kodo.org.uk>
 
 from datetime import UTC
 from datetime import datetime
@@ -21,7 +21,7 @@ class Tests(TestCase):
 			"January 1st 70 12:34:56",
 			"12:34:56 1970 Jan 1st",
 			"1-jan-1970/12:34:56",
-			"Thu, 1 Jan 1970 12:34:56 GMT", # Strictly correct according to Moz docs
+			"Thu, 1 Jan 1970 12:34:56 GMT",  # Strictly correct according to Moz docs
 		]
 
 		for string in testvals:

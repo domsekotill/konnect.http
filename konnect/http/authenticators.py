@@ -56,7 +56,7 @@ class BearerTokenAuth:
 	`konnect.http.Session.add_authentication()`.
 	"""
 
-	def __init__(self, token: bytes|str) -> None:
+	def __init__(self, token: bytes | str) -> None:
 		self.token = token.encode("ascii") if isinstance(token, str) else token
 
 	async def prepare_request(self, request: Request[Response], /) -> None:

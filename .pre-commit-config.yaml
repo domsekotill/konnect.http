@@ -77,7 +77,7 @@ repos:
   - id: ruff-check
     args: ["--fix"]
   - id: ruff-format
-    stages: [manual]
+    stages: [pre-commit, manual]
 
 - repo: https://github.com/RobertCraigie/pyright-python
   rev: v1.1.411

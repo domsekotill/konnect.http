@@ -45,13 +45,17 @@ REDIRECT_CODES = [
 ]
 
 
-def _check_non_empty[**P](func: Callable[P, Awaitable[bytes]]) -> Callable[P, Awaitable[bytes]]:
+def _check_non_empty[**P](
+	func: Callable[P, Awaitable[bytes]],
+) -> Callable[P, Awaitable[bytes]]:
 	if not __debug__:
 		return func
+
 	async def wrap(*args: P.args, **kwargs: P.kwargs) -> bytes:
 		resp = await func(*args, **kwargs)
 		assert len(resp) > 0, f"empty bytes response from {func}"
 		return resp
+
 	return wrap
 
 
@@ -128,8 +132,13 @@ class ReadStream:
 			self._closed = True
 			raise
 
-	@warnings.deprecated( "Use konnect.curl.compat.AsyncioStreamReader with the return from Response.stream")
-	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.compat.AsyncioStreamReader` to use readuntil()", version="0.5.0",)
+	@warnings.deprecated(
+		"Use konnect.curl.compat.AsyncioStreamReader with the return from Response.stream"
+	)
+	@_docs.deprecated(
+		reason="Wrap the result of Response.stream with `konnect.curl.compat.AsyncioStreamReader` to use readuntil()",
+		version="0.5.0",
+	)
 	def readuntil(self, separator: bytes = b"\n") -> Awaitable[bytes]:
 		"""
 		Read and return up-to and including the first instance of `separator` in the stream
@@ -159,8 +168,13 @@ class ReadStream:
 			length += len(data)
 		return b"".join(chunks)
 
-	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
-	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use read()", version="0.5.0",)
+	@warnings.deprecated(
+		"Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",
+	)
+	@_docs.deprecated(
+		reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use read()",
+		version="0.5.0",
+	)
 	async def read(self, max_size: int = -1, /) -> bytes:
 		"""
 		Read and return up to `max_size` bytes from the stream
@@ -182,8 +196,13 @@ class ReadStream:
 		self._closed = True
 		return b"".join([chunk async for chunk in self._stream])
 
-	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
-	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readline()", version="0.5.0",)
+	@warnings.deprecated(
+		"Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",
+	)
+	@_docs.deprecated(
+		reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readline()",
+		version="0.5.0",
+	)
 	async def readline(self) -> bytes:
 		r"""
 		Read and return one '\n' terminated line from the stream
@@ -205,8 +224,13 @@ class ReadStream:
 			self._buffer = b""
 			raise ValueError(exc.args[0])
 
-	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
-	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readexactly()", version="0.5.0",)
+	@warnings.deprecated(
+		"Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",
+	)
+	@_docs.deprecated(
+		reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use readexactly()",
+		version="0.5.0",
+	)
 	async def readexactly(self, size: int, /) -> bytes:
 		"""
 		Read and return exactly `size` bytes from the stream
@@ -223,8 +247,13 @@ class ReadStream:
 			IncompleteReadError(b"".join(chunks), size)
 		return b"".join(chunks)
 
-	@warnings.deprecated( "Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",)
-	@_docs.deprecated( reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use at_eof()", version="0.5.0",)
+	@warnings.deprecated(
+		"Use konnect.curl.asyncio.asyncio_stream_reader with the return from Response.stream",
+	)
+	@_docs.deprecated(
+		reason="Wrap the result of Response.stream with `konnect.curl.asyncio.asyncio_stream_reader` to use at_eof()",
+		version="0.5.0",
+	)
 	def at_eof(self) -> bool:
 		"""
 		Return `True` if the buffer is empty and an end-of-file has been indicated
@@ -237,7 +266,9 @@ class Response:
 	A class for response details, and header and body accessors
 	"""
 
-	def __init__(self, statusline: Buffer, request: Request[Self], stream: anyio.abc.ByteReceiveStream) -> None:
+	def __init__(
+		self, statusline: Buffer, request: Request[Self], stream: anyio.abc.ByteReceiveStream
+	) -> None:
 		version, code, status = _parse_statusline(statusline)
 
 		self.version: Final = version
@@ -293,7 +324,11 @@ class Response:
 		Return a parsed Content-Type field
 		"""
 		media_type, params = _parse_field(next(self.get_fields("content-type")))
-		return ContentType(media_type=media_type, charset=params.get("charset", "us-ascii").lower(), boundary=params.get("boundary"))
+		return ContentType(
+			media_type=media_type,
+			charset=params.get("charset", "us-ascii").lower(),
+			boundary=params.get("boundary"),
+		)
 
 	def link(self, rel: str) -> str | None:
 		"""
