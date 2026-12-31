@@ -12,6 +12,11 @@ Changelog
 - The response class passed to `Request` no longer needs to match the 
   `Session.response_class` attribute of the passed session.
 
+### Fixed
+
+- A misleading exception when a non-100 continue response is returned before an upload 
+  commences (#19)
+
 ### Deprecated
 
 - Methods from `asyncio.StreamReader` will be removed from response streams 
